@@ -4,6 +4,7 @@
  *
  * Os aportes são deduzidos do histórico: em ordem de data, cada carro consome primeiro o
  * dinheiro que já voltou de vendas (caixa); o que faltar saiu do bolso (aporte).
+ * Um aporte lançado no extrato (tipo "aporte") entra no caixa e conta como dinheiro do bolso.
  * Carros em estoque entram pelo que custaram (sem lucro estimado).
  */
 import type { OwnerCar, LedgerEntry } from './personal'
@@ -66,7 +67,7 @@ interface Flow {
   /** + entra no caixa, − sai */
   amount: number
   car?: string
-  kind: 'carro' | 'acerto' | 'retirada' | 'despesa'
+  kind: 'carro' | 'acerto' | 'retirada' | 'despesa' | 'aporte'
 }
 
 export function computePortfolio(cars: OwnerCar[], entries: LedgerEntry[], today: string, cdiAnnualPct: number): Portfolio {
@@ -76,7 +77,10 @@ export function computePortfolio(cars: OwnerCar[], entries: LedgerEntry[], today
     if (cost > 0 && c.purchaseDate) flows.push({ date: c.purchaseDate, amount: -cost, car: c.name, kind: 'carro' })
   }
   for (const e of entries) {
-    if (e.type === 'aporte') continue // aportes são deduzidos, não lançados
+    if (e.type === 'aporte') {
+      flows.push({ date: e.date, amount: e.amountCents, kind: 'aporte', car: e.vehicleRef || undefined })
+      continue
+    }
     if (e.type === 'retirada') flows.push({ date: e.date, amount: -e.amountCents, kind: 'retirada' })
     else flows.push({ date: e.date, amount: e.direction === 'entrada' ? e.amountCents : -e.amountCents, kind: e.type === 'acerto_socio' ? 'acerto' : 'despesa' })
   }
@@ -86,15 +90,19 @@ export function computePortfolio(cars: OwnerCar[], entries: LedgerEntry[], today
   let caixa = 0
   let retiradas = 0
   const aportes: Aporte[] = []
+  const addAporte = (date: string, amount: number, car?: string) => {
+    const last = aportes[aportes.length - 1]
+    if (last && last.date === date) {
+      last.amountCents += amount
+      if (car && !last.cars.includes(car)) last.cars.push(car)
+    } else aportes.push({ date, amountCents: amount, cars: car ? [car] : [] })
+  }
   for (const f of flows) {
     caixa += f.amount
+    if (f.kind === 'aporte') addAporte(f.date, f.amount, f.car)
     if (f.kind === 'retirada') retiradas -= f.amount
     if (caixa < 0) {
-      const last = aportes[aportes.length - 1]
-      if (last && last.date === f.date) {
-        last.amountCents += -caixa
-        if (f.car) last.cars.push(f.car)
-      } else aportes.push({ date: f.date, amountCents: -caixa, cars: f.car ? [f.car] : [] })
+      addAporte(f.date, -caixa, f.car)
       caixa = 0
     }
   }

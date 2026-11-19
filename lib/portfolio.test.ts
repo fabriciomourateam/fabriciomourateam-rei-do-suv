@@ -45,3 +45,17 @@ describe('IR da renda fixa', () => {
     expect(p.cdiGainNet).toBe(Math.round(p.cdiGain * 0.775))
   })
 })
+
+describe('aporte lançado no extrato', () => {
+  it('entra no caixa, conta como dinheiro do bolso e deixa sobra no caixa', () => {
+    const cars = [car({ name: 'C', purchaseDate: '2026-11-19', myPaid: 33_000 })]
+    const entries = [
+      entry({ date: '2026-11-06', type: 'recebimento', amountCents: 22_850 }), // dinheiro que voltou (caixa)
+      entry({ date: '2026-11-19', type: 'aporte', direction: 'saida', amountCents: 10_500, vehicleRef: 'C' }),
+    ]
+    const p = computePortfolio(cars, entries, '2026-11-19', 12)
+    expect(p.aportes).toEqual([{ date: '2026-11-19', amountCents: 10_500, cars: ['C'] }])
+    expect(p.caixa).toBe(350)
+    expect(p.valorAtual).toBe(33_350)
+  })
+})
